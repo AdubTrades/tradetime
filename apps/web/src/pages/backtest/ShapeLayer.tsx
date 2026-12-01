@@ -188,12 +188,13 @@ export function ShapeLayer({
       const c = coords();
       return c.timeAt(c.last);
     };
-    const twoPoint = (kind: 'rect' | 'fib' | 'trend', id: string, t1: number, p1: number, t2: number, p2: number): Shape => {
+    /** `flat` (Shift held): a trend line keeps the first point's price, so it's exactly horizontal. */
+    const twoPoint = (kind: 'rect' | 'fib' | 'trend', id: string, t1: number, p1: number, t2: number, p2: number, flat = false): Shape => {
       const tools = st.current.tools;
       const drawnAt = drawnNow();
       if (kind === 'trend') {
         const last = tools.trendLast;
-        return { id, kind, t1, p1, t2, p2, style: last?.style ?? DEFAULT_TREND_STYLE, label: { ...(last?.label ?? DEFAULT_TREND_LABEL), text: '' }, hiddenOn: [], drawnAt };
+        return { id, kind, t1, p1, t2, p2: flat ? p1 : p2, style: last?.style ?? DEFAULT_TREND_STYLE, label: { ...(last?.label ?? DEFAULT_TREND_LABEL), text: '' }, hiddenOn: [], drawnAt };
       }
       if (kind === 'fib') {
         const last = tools.fibLast;
@@ -202,13 +203,13 @@ export function ShapeLayer({
       return { id, kind, t1, p1, t2, p2, style: tools.rectLast ?? DEFAULT_RECT_STYLE, label: { ...DEFAULT_LINE_LABEL, align: 'left', place: 'above' }, hiddenOn: [], drawnAt };
     };
 
-    const follow = (onMove: (x: number, y: number) => Shape | null) => {
+    const follow = (onMove: (x: number, y: number, shift: boolean) => Shape | null) => {
       let latest: Shape | null = null;
       drawing.current = true;
       chart.applyOptions({ handleScroll: false, handleScale: false });
       const move = (ev: PointerEvent) => {
         const p = local(ev);
-        const next = onMove(p.x, p.y);
+        const next = onMove(p.x, p.y, ev.shiftKey);
         if (!next) return;
         latest = next;
         prim.preview = next;
@@ -239,7 +240,7 @@ export function ShapeLayer({
         stop(e);
         const time = c.timeAt(logicalAt(x));
         if (pending) {
-          commit(twoPoint(pending.kind, pending.id, pending.t1, pending.p1, time, price));
+          commit(twoPoint(pending.kind, pending.id, pending.t1, pending.p1, time, price, e.shiftKey));
           s.setSelected(pending.id);
           pending = null;
           s.setTool('cursor');
@@ -258,7 +259,7 @@ export function ShapeLayer({
           if (Math.hypot(p.x - startX, p.y - startY) > 4) moved = true;
           const p2 = priceAt(p.x, p.y);
           if (p2 === null) return;
-          prim.preview = twoPoint(kind, id, base.t1, base.p1, coords().timeAt(logicalAt(p.x)), p2);
+          prim.preview = twoPoint(kind, id, base.t1, base.p1, coords().timeAt(logicalAt(p.x)), p2, ev.shiftKey);
           prim.update();
         };
         const up = (ev: PointerEvent) => {
@@ -268,7 +269,7 @@ export function ShapeLayer({
           const p = local(ev);
           const p2 = priceAt(p.x, p.y);
           if (moved && p2 !== null) {
-            commit(twoPoint(kind, id, base.t1, base.p1, coords().timeAt(logicalAt(p.x)), p2));
+            commit(twoPoint(kind, id, base.t1, base.p1, coords().timeAt(logicalAt(p.x)), p2, ev.shiftKey));
             st.current.setSelected(id);
             st.current.setTool('cursor');
           } else {
@@ -323,11 +324,12 @@ export function ShapeLayer({
       const p0 = series.coordinateToPrice(y) ?? 0;
       const lt1 = c.logicalOf(start.t1);
       const lt2 = c.logicalOf(start.t2);
-      follow((mx, my) => drag(start, hit.part, logicalAt(mx) - l0, (series.coordinateToPrice(my) ?? p0) - p0, mx, my, lt1, lt2));
+      follow((mx, my, shift) => drag(start, hit.part, logicalAt(mx) - l0, (series.coordinateToPrice(my) ?? p0) - p0, mx, my, lt1, lt2, shift));
     };
 
     /** A shape moved by a drag of `part`: `dl` bars and `dp` price from where it started. */
-    const drag = (s0: Shape, part: ShapePart, dl: number, dpx: number, mx: number, my: number, lt1: number, lt2: number): Shape | null => {
+    /** `level` (Shift held): dragging a trend line's end keeps it level with the other end. */
+    const drag = (s0: Shape, part: ShapePart, dl: number, dpx: number, mx: number, my: number, lt1: number, lt2: number, level = false): Shape | null => {
       const c = coords();
       const at = priceAt(mx, my);
       const shift = (p: number) => round(p + dpx);
@@ -336,8 +338,9 @@ export function ShapeLayer({
         if (part === 'body') return { ...s0, t1: t(lt1 + dl), t2: t(lt2 + dl), p1: shift(s0.p1), p2: shift(s0.p2) };
         if (at === null) return null;
         const tm = t(logicalAt(mx));
-        if (part === 'a') return { ...s0, t1: tm, p1: at };
-        if (part === 'b') return { ...s0, t2: tm, p2: at };
+        const flat = level && s0.kind === 'trend';
+        if (part === 'a') return { ...s0, t1: tm, p1: flat ? s0.p2 : at };
+        if (part === 'b') return { ...s0, t2: tm, p2: flat ? s0.p1 : at };
         if (part === 'c') return { ...s0, t1: tm, p2: at };
         return { ...s0, t2: tm, p1: at };
       }
@@ -364,7 +367,7 @@ export function ShapeLayer({
         const p2 = priceAt(x, y);
         if (p2 !== null) {
           const s = st.current;
-          prim.preview = twoPoint(pending.kind, pending.id, pending.t1, pending.p1, coords().timeAt(logicalAt(x)), p2);
+          prim.preview = twoPoint(pending.kind, pending.id, pending.t1, pending.p1, coords().timeAt(logicalAt(x)), p2, e.shiftKey);
           prim.update();
         }
         return;
