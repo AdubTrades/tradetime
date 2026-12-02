@@ -472,7 +472,8 @@ export function ReplayChart({
     snapshotRef.current = async () => {
       const api = chart.current;
       if (!api) return null;
-      const shot = api.takeScreenshot();
+      // Include the top layer, where the drawings are (lines, rays, trend lines…); the crosshair stays out.
+      const shot = api.takeScreenshot(true, false);
       // At most 1600px wide: sharp enough to read, and about half the storage of a full Retina capture.
       const scale = Math.min(1, 1600 / shot.width);
       const w = Math.round(shot.width * scale);
