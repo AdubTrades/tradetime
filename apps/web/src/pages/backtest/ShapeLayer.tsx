@@ -167,6 +167,16 @@ export function ShapeLayer({
       return round(raw);
     };
     const coords = () => chartCoords(st.current.bars, st.current.tf, st.current.inst.kind);
+    /**
+     * Keep the crosshair (and its price label) on the mouse while drawing or dragging: the chart stops following the
+     * mouse itself once a drag is ours. Past the last bar, the crosshair's vertical line stays on the last bar.
+     */
+    const showCrosshair = (x: number, y: number) => {
+      const price = series.coordinateToPrice(y);
+      const time = chart.timeScale().coordinateToTime(x) ?? series.data().at(-1)?.time;
+      if (price !== null && time !== undefined) chart.setCrosshairPosition(price, time, series);
+    };
+    const hideCrosshair = () => chart.clearCrosshairPosition();
     let swallowMouse = false;
     const stop = (e: Event) => {
       e.preventDefault();
@@ -209,6 +219,7 @@ export function ShapeLayer({
       chart.applyOptions({ handleScroll: false, handleScale: false });
       const move = (ev: PointerEvent) => {
         const p = local(ev);
+        showCrosshair(p.x, p.y);
         const next = onMove(p.x, p.y, ev.shiftKey);
         if (!next) return;
         latest = next;
@@ -219,6 +230,7 @@ export function ShapeLayer({
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
         chart.applyOptions({ handleScroll: true, handleScale: true });
+        hideCrosshair();
         drawing.current = false;
         if (latest) commit(latest);
       };
@@ -256,6 +268,7 @@ export function ShapeLayer({
         chart.applyOptions({ handleScroll: false, handleScale: false });
         const move = (ev: PointerEvent) => {
           const p = local(ev);
+          showCrosshair(p.x, p.y);
           if (Math.hypot(p.x - startX, p.y - startY) > 4) moved = true;
           const p2 = priceAt(p.x, p.y);
           if (p2 === null) return;
@@ -266,6 +279,7 @@ export function ShapeLayer({
           window.removeEventListener('pointermove', move);
           window.removeEventListener('pointerup', up);
           chart.applyOptions({ handleScroll: true, handleScale: true });
+          hideCrosshair();
           const p = local(ev);
           const p2 = priceAt(p.x, p.y);
           if (moved && p2 !== null) {
