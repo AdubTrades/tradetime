@@ -19,6 +19,9 @@ export interface RiskRewardText {
   middle: string;
 }
 
+/** The entry tag's grey: readable with white text on light and dark backgrounds. */
+const ENTRY_TAG = '#6b7280';
+
 /**
  * Draws rectangles (with an optional middle line) and TradingView-style long/short position tools on the candles, and
  * finds which one (and which handle) is under the mouse. Shapes stay hidden until the replay reaches their start.
@@ -145,7 +148,7 @@ export class ShapesPrimitive implements ISeriesPrimitive<Time> {
     return null;
   }
 
-  /** The stop and target prices of each long/short tool as red and green tags on the price axis. */
+  /** The entry, stop and target prices of each long/short tool as grey, red and green tags on the price axis. */
   priceAxisViews(): readonly ISeriesPrimitiveAxisView[] {
     const series = this.series;
     if (!series) return [];
@@ -162,7 +165,7 @@ export class ShapesPrimitive implements ISeriesPrimitive<Time> {
     return trendTags.concat(
       this.list
         .filter((s): s is RiskRewardDrawing => (s.kind === 'long' || s.kind === 'short') && !!this.box(s, c))
-        .flatMap((s) => [tag(s.stop, this.colours.loss), tag(s.target, this.colours.profit)]),
+        .flatMap((s) => [tag(s.entry, ENTRY_TAG), tag(s.stop, this.colours.loss), tag(s.target, this.colours.profit)]),
     );
   }
 
